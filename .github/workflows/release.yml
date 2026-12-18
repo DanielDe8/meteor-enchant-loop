@@ -1,0 +1,94 @@
+name: Build and release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+*'
+      - '[0-9]+.[0-9]+*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Version to test without publishing (e.g. v1.2.0)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || github.event.created
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read version from tag
+        id: version
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?(\+[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$ ]]; then
+            echo "Expected a version tag like v1.2.0 or v1.2.0-rc.1" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Fetch and verify compile dependencies
+        run: |
+          mkdir -p build/deps
+          while read -r hash url; do
+            file="build/deps/${url##*/}"
+            curl --fail --silent --show-error --location --retry 3 "$url" -o "$file"
+            echo "$hash  $file" | sha256sum --check
+          done < .github/build-deps.txt
+      - name: Compile, run tests and check the packaged version
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+          MC_JAR: build/deps/client.jar
+          METEOR_JAR: build/deps/meteor-client-26.2-20261009.074120-35.jar
+          LIB_DIR: build/deps
+        run: |
+          ./build.sh
+          jar="build/enchant-loop-$RELEASE_VERSION.jar"
+          unzip -p "$jar" fabric.mod.json | jq -e --arg v "$RELEASE_VERSION" '.version == $v'
+          unzip -t "$jar"
+          sha256sum "$jar"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: enchant-loop
+          path: build/enchant-loop-${{ steps.version.outputs.version }}.jar
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.created
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: enchant-loop
+      - name: Publish the tested JAR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          jar="enchant-loop-$VERSION.jar"
+          test -s "$jar"
+          flags=()
+          if [[ "${VERSION%%+*}" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" "$jar" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --title "Enchant Loop $VERSION" "${flags[@]}" \
+            --notes $'> [!NOTE]\n> **This project was 100% vibecoded by Codex.**\n\nDownload the JAR below and put it in your Fabric mods folder alongside Meteor Client.' \
+            --generate-notes

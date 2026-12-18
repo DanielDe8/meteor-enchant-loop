@@ -1,10 +1,12 @@
 # Enchant Loop
 
-**This project is 100% vibecoded.**
+> [!NOTE]
+> **This project was 100% vibecoded by Codex.**
+> The add-on spends XP and lapis and can remove enchantments. Try it on a spare item first.
 
 Enchant Loop is a [Meteor Client](https://meteorclient.com/) add-on for Minecraft Java 26.2 and 26.3. Pick the enchantments you want, hold an item, and the module walks between an enchanting table and a grindstone until it gets a match. It checks hidden bonus enchantments before grinding and pauses when you need more XP.
 
-[Download the v1.1.0 JAR](https://github.com/DanielDe8/meteor-enchant-loop/releases/download/v1.1.0/enchant-loop-1.1.0.jar) · [All releases](https://github.com/DanielDe8/meteor-enchant-loop/releases)
+[Download the latest JAR from Releases](https://github.com/DanielDe8/meteor-enchant-loop/releases/latest) · [All releases](https://github.com/DanielDe8/meteor-enchant-loop/releases)
 
 ## Installation
 
@@ -15,7 +17,7 @@ Enchant Loop is a [Meteor Client](https://meteorclient.com/) add-on for Minecraf
    | 26.2 | 0.19.3 | [26.2 build 35](https://meteorclient.com/archive) |
    | 26.3 | 0.19.5 | [26.3 build 60](https://meteorclient.com/) |
 
-2. Put the matching Meteor Client JAR and `enchant-loop-1.1.0.jar` in the same instance’s `mods` folder. Remove older copies of Enchant Loop when upgrading. Auto-walk is built in.
+2. Put the matching Meteor Client JAR and the `enchant-loop-<version>.jar` release asset in the same instance’s `mods` folder. Remove older copies of Enchant Loop when upgrading. Auto-walk is built in.
 3. Launch Minecraft and enter a world where automation is allowed.
 
 ## First run
@@ -57,7 +59,7 @@ In All mode, a matching clue is a candidate. The remaining enchantments are unkn
 
 ## Build from source
 
-The Bash build script needs a Java 25 JDK, `unzip`, and the game libraries from a Prism Launcher installation. Launch your chosen Minecraft version in Prism once so its libraries are available. From the repository root, set the paths for your installation and run the script.
+The Bash build script needs a Java 25 JDK, `jq`, `unzip`, and the game libraries from a Prism Launcher installation. Launch your chosen Minecraft version in Prism once so its libraries are available. From the repository root, set the paths for your installation and run the script.
 
 ```bash
 export JAVA_HOME="/path/to/jdk-25"
@@ -67,4 +69,17 @@ export METEOR_JAR="/path/to/meteor-client-26.2-35.jar"
 ./build.sh
 ```
 
-For 26.3, point both JAR variables at the corresponding 26.3 files. The script compiles the add-on, packages `build/enchant-loop-1.1.0.jar`, and runs the planner tests, including 1,280 combinations of XP, lapis and matching offers. Set `BUILD_DIR` to change the output directory.
+For 26.3, point both JAR variables at the corresponding 26.3 files. The script compiles the add-on, packages `build/enchant-loop-<version>.jar`, and runs the planner tests, including 1,280 combinations of XP, lapis and matching offers. Set `BUILD_DIR` to change the output directory.
+
+## Publish a release
+
+Push a new version tag on the commit you want to ship. For example, to publish version 1.2.0, run the following commands.
+
+```bash
+git tag v1.2.0
+git push origin v1.2.0
+```
+
+[Build and release](https://github.com/DanielDe8/meteor-enchant-loop/actions/workflows/release.yml) verifies the compile dependencies, builds with Java 25, runs the planner tests and checks the JAR. The tag sets both the filename and the version inside `fabric.mod.json`. The example above publishes `enchant-loop-1.2.0.jar` as a GitHub Release asset. Local builds use the version in the source file unless you set `RELEASE_VERSION`.
+
+The leading `v` is optional. Tags such as `v1.2.0-rc.1` create prereleases. To test a build without publishing, choose **Actions → Build and release → Run workflow** and enter a version tag. Download the resulting artifact from the run summary.
