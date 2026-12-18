@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "enchant-loop",
+  "version": "1.1.0",
+  "name": "Enchant Loop",
+  "description": "Reroll the selected hotbar item at nearby enchanting tables and grindstones.",
+  "authors": ["Enchant Loop"],
+  "environment": "client",
+  "entrypoints": { "meteor": ["dev.enchantloop.EnchantLoopAddon"] },
+  "custom": { "meteor-client:color": "74,204,182" },
+  "depends": {
+    "java": ">=25",
+    "fabricloader": ">=0.19.3",
+    "minecraft": ">=26.2 <26.4",
+    "meteor-client": "*"
+  }
+}
