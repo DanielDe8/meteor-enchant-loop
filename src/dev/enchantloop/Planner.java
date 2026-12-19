@@ -1,6 +1,9 @@
 package dev.enchantloop;
 
 import java.util.List;
+import java.util.Set;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 final class Planner {
     enum Action { Buy, Pause, Stop, Limit, NoOffers }
@@ -35,7 +38,19 @@ final class Planner {
         return a.slot < b.slot;
     }
 
-    static boolean keep(int matches, int selected, boolean all) {
-        return matches > 0 && (!all || matches == selected);
+    // Detect setting edits against the full snapshot, but match only this item's table targets.
+    record Targets<T>(Set<T> selected, Set<T> eligible) {
+        static <T> Targets<T> forItem(Set<T> settings, Predicate<T> available) {
+            var selected = Set.copyOf(settings);
+            return new Targets<>(selected, selected.stream().filter(available).collect(Collectors.toUnmodifiableSet()));
+        }
+
+        boolean requiresMultiple(boolean all) {
+            return all && eligible.size() > 1;
+        }
+
+        boolean keep(int matches, boolean all) {
+            return matches > 0 && (!all || matches == eligible.size());
+        }
     }
 }

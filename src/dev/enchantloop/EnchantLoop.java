@@ -31,9 +31,9 @@ public final class EnchantLoop extends Module {
     private final SettingGroup general = settings.getDefaultGroup();
     private final Setting<Set<ResourceKey<Enchantment>>> targets = general.add(
         new EnchantmentListSetting.Builder().name("enchantments")
-            .description("Select the enchantments to keep on your held item.").build());
+            .description("Save one list. Each run uses only enchantments the table can give this item.").build());
     private final Setting<Match> mode = general.add(new EnumSetting.Builder<Match>()
-        .name("match").description("All grinds partial results until every selection is on one item.")
+        .name("match").description("All requires every selected enchantment available for this item at the table.")
         .defaultValue(Match.Any).build());
     private final Setting<Integer> minimum = general.add(new IntSetting.Builder()
         .name("minimum-level").description("Minimum for each enchantment, capped at its own maximum.")
@@ -57,7 +57,7 @@ public final class EnchantLoop extends Module {
     private Step step;
     private AbstractContainerMenu owned;
     private ItemStack clean, rolled;
-    private Set<ResourceKey<Enchantment>> wanted;
+    private Planner.Targets<ResourceKey<Enchantment>> runTargets;
     private boolean all, buyingTarget;
     private int min, slot, wait, age, misses, neededXp;
     private BlockPos station;
@@ -118,9 +118,9 @@ public final class EnchantLoop extends Module {
         var actual = EnchantmentHelper.getEnchantmentsForCrafting(stack);
         int count = 0;
         for (var entry : actual.keySet()) {
-            if (wanted.stream().anyMatch(entry::is) && levelOk(entry.value(), actual.getLevel(entry))) count++;
+            if (runTargets.eligible().stream().anyMatch(entry::is) && levelOk(entry.value(), actual.getLevel(entry))) count++;
         }
-        return Planner.keep(count, wanted.size(), all);
+        return runTargets.keep(count, all);
     }
 
     private void start() {
@@ -131,23 +131,35 @@ public final class EnchantLoop extends Module {
             stop("Hold one unenchanted, enchantable item in your main hand.");
             return;
         }
-        wanted = Set.copyOf(targets.get());
+        if (targets.get().isEmpty()) { stop("Choose at least one enchantment first."); return; }
         min = minimum.get();
         all = mode.get() == Match.All;
-        if (wanted.isEmpty()) { stop("Choose at least one enchantment first."); return; }
-        var allowed = new ArrayList<Holder<Enchantment>>();
-        for (var key : wanted) {
-            var h = registry().get(key).orElse(null);
-            if (h == null || !h.is(EnchantmentTags.IN_ENCHANTING_TABLE)
-                || (!clean.is(Items.BOOK) && !h.value().isPrimaryItem(clean))) {
-                stop("The table cannot give this item " + key.identifier() + ". Change your selection.");
-                return;
+        var enchantments = registry();
+        runTargets = Planner.Targets.forItem(targets.get(), key -> {
+            var h = enchantments.get(key).orElse(null);
+            return h != null && h.is(EnchantmentTags.IN_ENCHANTING_TABLE)
+                && (clean.is(Items.BOOK) || h.value().isPrimaryItem(clean));
+        });
+        if (runTargets.eligible().isEmpty()) {
+            stop("The table cannot give this item any of your selected enchantments.");
+            return;
+        }
+        if (runTargets.requiresMultiple(all)) {
+            var allowed = new ArrayList<Holder<Enchantment>>();
+            for (var key : runTargets.eligible()) {
+                var h = enchantments.getOrThrow(key);
+                if (allowed.stream().anyMatch(other -> !Enchantment.areCompatible(other, h))) {
+                    stop("These enchantments conflict. Use Any or choose compatible enchantments.");
+                    return;
+                }
+                allowed.add(h);
             }
-            if (all && allowed.stream().anyMatch(other -> !Enchantment.areCompatible(other, h))) {
-                stop("These enchantments conflict. Use Any or choose compatible enchantments.");
-                return;
-            }
-            allowed.add(h);
+        }
+        if (runTargets.eligible().size() < runTargets.selected().size()) {
+            var names = runTargets.eligible().stream()
+                .map(key -> enchantments.getOrThrow(key).value().description().getString())
+                .sorted().toList();
+            info("Looking for %s on %s.", String.join(", ", names), clean.getHoverName().getString());
         }
         go(Step.Table);
     }
@@ -158,7 +170,7 @@ public final class EnchantLoop extends Module {
         if (!mc.player.isAlive() || mc.player.isSpectator()) { disable(); return; }
         if (step == Step.Start && mc.gui.screen() != null) return;
         if (step != Step.Start && ((step != Step.Paused && slot != mc.player.getInventory().getSelectedSlot())
-            || !targets.get().equals(wanted) || min != minimum.get() || all != (mode.get() == Match.All))) {
+            || !targets.get().equals(runTargets.selected()) || min != minimum.get() || all != (mode.get() == Match.All))) {
             stop("Selection changed. Re-enable to start a new run.");
             return;
         }
@@ -251,7 +263,7 @@ public final class EnchantLoop extends Module {
             if (menu.enchantClue[i] < 0 || menu.levelClue[i] < 1) return;
             var clue = registry().get(menu.enchantClue[i]).orElse(null);
             if (clue == null) { stop("Unknown enchantment from server."); return; }
-            boolean desired = wanted.stream().anyMatch(clue::is) && levelOk(clue.value(), menu.levelClue[i]);
+            boolean desired = runTargets.eligible().stream().anyMatch(clue::is) && levelOk(clue.value(), menu.levelClue[i]);
             offers.add(new Planner.Offer(i, menu.costs[i], desired, menu.levelClue[i]));
         }
         if (offers.isEmpty()) return;
@@ -281,7 +293,7 @@ public final class EnchantLoop extends Module {
                 return;
             }
             case Buy -> {
-                if ((!o.wanted() || (all && wanted.size() > 1)) && walk.nearby(Blocks.GRINDSTONE) == null
+                if ((!o.wanted() || runTargets.requiresMultiple(all)) && walk.nearby(Blocks.GRINDSTONE) == null
                     && (!autoWalk.get() || walk.plan(Blocks.GRINDSTONE, searchRange.get()) == null)) {
                     returnClean(); stop("Cannot reach a grindstone. No reroll purchased."); return;
                 }
@@ -328,7 +340,7 @@ public final class EnchantLoop extends Module {
         if (keep) {
             info("Kept %s after %d rerolls.", rolled.getHoverName().getString(), misses);
             disable();
-        } else if (buyingTarget && (!all || wanted.size() == 1)) {
+        } else if (buyingTarget && !runTargets.requiresMultiple(all)) {
             stop("Server result differed from the offer. Kept the item for inspection.");
         } else {
             misses++;

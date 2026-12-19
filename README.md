@@ -38,17 +38,23 @@ When a workstation is in reach, the module uses it directly. Otherwise it looks 
 
 ## Choosing a result
 
+Save one enchantment list for all your gear. Each time you start the module, it checks what the enchanting table can give the held item. **Your saved list stays unchanged.** If nothing applies, Enchant Loop stops before walking or spending XP or lapis.
+
+For example, select **Efficiency** and **Sharpness** together. In either match mode, a sword only needs Sharpness. A pickaxe or axe only needs Efficiency. An axe can receive Sharpness from an anvil, but the vanilla enchanting table cannot offer it for an axe.
+
+If you also select **Unbreaking**, a sword in **Any** mode keeps either Sharpness or Unbreaking. In **All** mode it needs both on the same sword. Books can roll any enchantment available at the table. Enchantments unavailable at the table, such as Mending in vanilla, are ignored even for books.
+
 | Setting | Effect |
 | --- | --- |
-| Any (default) | Keep a result with at least one selected enchantment at the requested level. |
-| All | Keep a result only when all selected enchantments appear together. **Partial matches will be ground off.** |
+| Any (default) | Keep a result with at least one eligible selection at the requested level. |
+| All | Keep a result only when all eligible selections appear together. **Partial matches will be ground off.** |
 | Minimum level | Applies to each selection, capped at its own maximum. A setting of 3 accepts Fortune III and Silk Touch I in Any mode. |
 | Reroll limit | Zero means unlimited. A positive limit caps misses. A matching offer can still be purchased when the limit is reached. |
 | Action delay | Defaults to 4 ticks. Increase it if a server is slow to update menus. |
 
 Each [enchanting table offer](https://minecraft.wiki/w/Enchanting_table_mechanics) reveals a single clue. The module prefers the highest-level affordable matching clue, breaking ties by lapis cost. If none of the clues match, it buys the cheapest affordable reroll. After purchase it checks **all** enchantments, including hidden bonuses, before using the grindstone.
 
-In All mode, a matching clue is a candidate. The remaining enchantments are unknown until purchase. A specific combination or level may be impossible for your item and bookshelf setup. The module rejects non-table enchantments, unsuitable items and conflicting All selections, but cannot guarantee that a given combination will appear. Use a finite limit to protect your XP and lapis.
+In All mode, a matching clue is a candidate. The remaining enchantments are unknown until purchase. A specific combination or level may be impossible for your item and bookshelf setup. If two eligible selections conflict, such as Sharpness and Smite on a sword, All mode stops before spending XP or lapis. Use a finite limit to protect your XP and lapis.
 
 ## Stops and pauses
 
